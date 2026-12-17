@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Raport Asrama</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    /* Pengaturan Cetak A4 Resmi */
+    #printArea { display: none; }
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm 13mm;
+      }
+      body {
+        background: #fff !important;
+        color: #000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      #appRoot { display: none !important; }
+      #printArea { display: block !important; }
+      .print-page {
+        page-break-after: always;
+        font-family: 'Times New Roman', Times, serif;
+        font-size: 9.5pt;
+        line-height: 1.25;
+        color: #111;
+      }
+      .print-page:last-child { page-break-after: auto; }
+      .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 6px;
+      }
+      .print-table th, .print-table td {
+        border: 1px solid #1e293b;
+        padding: 3px 6px;
+        vertical-align: top;
+      }
+      .print-table th {
+        background-color: #f1f5f9 !important;
+        font-weight: bold;
+        text-align: center;
+      }
+      .print-group-row td {
+        background-color: #e2e8f0 !important;
+        font-weight: bold;
+      }
+      .signature-block {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        margin-top: 8px;
+      }
+      .ttd-space {
+        height: 17mm; /* Ruang tanda tangan basah & stempel */
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- ==================== AREA APLIKASI WEB ==================== -->
+  <div id="appRoot">
+
+    <!-- Navbar -->
+    <header class="bg-emerald-800 text-white shadow">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div>
+          <h1 class="font-bold text-base md:text-lg leading-tight">Raport Aspura MAN Batam Program Keagamaan</h1>
+          <p class="text-xs text-emerald-200" id="navSubtitle">Portal Akademik &amp; Pembinaan Santri</p>
+        </div>
+        <button id="btnLogout" onclick="logout()" class="hidden text-xs md:text-sm bg-emerald-900 hover:bg-emerald-950 px-3 py-1.5 rounded-lg border border-emerald-700">
+          Keluar
+        </button>
+      </div>
+    </header>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center">
+      <div class="bg-white rounded-xl px-6 py-4 shadow-lg flex items-center gap-3">
+        <div class="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
+        <span class="text-sm font-medium text-slate-700" id="loadingText">Memproses data...</span>
+      </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl mx-auto px-4 py-6">
+
+      <!-- 1. HALAMAN LOGIN -->
+      <section id="viewLogin" class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mt-4">
+        <div class="flex border-b border-slate-200 text-sm font-semibold">
+          <button id="tabLoginWali" onclick="switchLoginTab('wali')" class="flex-1 py-3 bg-emerald-50 text-emerald-800 border-b-2 border-emerald-700">
+            Wali Santri
+          </button>
+          <button id="tabLoginGuru" onclick="switchLoginTab('guru')" class="flex-1 py-3 text-slate-500 hover:bg-slate-50">
+            Guru / Pengurus
+          </button>
+        </div>
+
+        <!-- Form Login Wali -->
+        <form id="formLoginWali" onsubmit="submitLoginWali(event)" class="p-6 space-y-4">
+          <div class="text-center mb-2">
+            <h2 class="font-bold text-lg text-slate-800">Cek Raport Santri</h2>
+            <p class="text-xs text-slate-500">Masukkan NIS dan PIN akses dari pihak asrama</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nomor Induk Santri (NIS)</label>
+            <input type="text" id="waliNis" required placeholder="Contoh: 1001" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">PIN Akses</label>
+            <input type="password" id="waliPin" required placeholder="Masukkan PIN" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          </div>
+          <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+            Lihat Raport
+          </button>
+        </form>
+
+        <!-- Form Login Guru / Admin -->
+        <form id="formLoginGuru" onsubmit="submitLoginGuru(event)" class="hidden p-6 space-y-4">
+          <div class="text-center mb-2">
+            <h2 class="font-bold text-lg text-slate-800">Portal Guru &amp; Pembina</h2>
+            <p class="text-xs text-slate-500">Masuk untuk input nilai, upload Excel, atau kelola raport</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+            <input type="text" id="guruUser" required placeholder="Username guru" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+            <input type="password" id="guruPass" required placeholder="Password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+          </div>
+          <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+            Masuk Portal Pengurus
+          </button>
+        </form>
+      </section>
+
+      <!-- 2. HALAMAN RAPORT WALI SANTRI -->
+      <section id="viewWaliRaport" class="hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700" id="waliPeriodeBadge">Periode</span>
+            <h2 class="text-lg font-bold text-slate-800" id="waliNamaSantri">Nama Santri</h2>
+            <p class="text-xs text-slate-500" id="waliMetaSantri">NIS • Kamar • Tingkat</p>
+          </div>
+          <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+            <a id="btnWaWaliAsrama" href="#" target="_blank" class="flex-1 sm:flex-none text-center bg-green-600 hover:bg-green-700 text-white text-xs md:text-sm font-semibold px-4 py-2 rounded-lg">
+              Chat Wali Asrama
+            </a>
+            <button onclick="printSingleRaport()" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white text-xs md:text-sm font-semibold px-4 py-2 rounded-lg">
+              Cetak / Simpan PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- TAMPILAN LAPTOP/DESKTOP: TABEL RESMI -->
+        <div class="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-5">
+            <h3 class="font-bold text-slate-700 mb-3 text-sm uppercase tracking-wide">Capaian Penilaian Asrama</h3>
+            <table class="w-full border-collapse border border-slate-300 text-sm">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700">
+                  <th class="border border-slate-300 px-3 py-2 w-10">No</th>
+                  <th class="border border-slate-300 px-3 py-2 text-left w-48">Mata Pelajaran</th>
+                  <th class="border border-slate-300 px-3 py-2 text-left w-44">Guru Pengampu</th>
+                  <th class="border border-slate-300 px-3 py-2 w-16">Nilai</th>
+                  <th class="border border-slate-300 px-3 py-2 w-20">Predikat</th>
+                  <th class="border border-slate-300 px-3 py-2 text-left">Deskripsi Singkat</th>
+                </tr>
+              </thead>
+              <tbody id="waliDesktopTbody"></tbody>
+            </table>
+
+            <div class="grid grid-cols-12 gap-5 mt-5">
+              <div class="col-span-4">
+                <h4 class="font-bold text-slate-700 text-xs uppercase mb-2">Ketidakhadiran</h4>
+                <table class="w-full border-collapse border border-slate-300 text-sm">
+                  <tbody id="waliDesktopAbsen"></tbody>
+                </table>
+              </div>
+              <div class="col-span-8">
+                <h4 class="font-bold text-slate-700 text-xs uppercase mb-2">Catatan Wali Asrama</h4>
+                <div id="waliDesktopCatatan" class="border border-slate-300 rounded p-3 text-sm text-slate-700 min-h-[88px] bg-slate-50"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAMPILAN HP: KARTU RESPONSIF -->
+        <div class="block md:hidden space-y-4" id="waliMobileCards"></div>
+      </section>
+
+      <!-- 3. HALAMAN PORTAL GURU / WALI ASRAMA / ADMIN -->
+      <section id="viewPengurus" class="hidden space-y-5">
+        <div class="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <button id="menuBtnNilai" onclick="switchPengurusTab('nilai')" class="px-4 py-2 rounded-lg text-xs md:text-sm font-semibold">
+            Input Nilai Mapel
+          </button>
+          <button id="menuBtnWali" onclick="switchPengurusTab('wali')" class="hidden px-4 py-2 rounded-lg text-xs md:text-sm font-semibold">
+            Wali Asrama (Absen &amp; Cetak)
+          </button>
+          <button id="menuBtnAdmin" onclick="switchPengurusTab('admin')" class="hidden px-4 py-2 rounded-lg text-xs md:text-sm font-semibold">
+            Admin &amp; Progres
+          </button>
+        </div>
+
+        <div id="noRoleNotice" class="hidden bg-white p-6 rounded-xl border border-slate-200 text-center text-sm text-slate-600">
+          Akun Anda belum memiliki penugasan kamar/mata pelajaran pada periode aktif. Hubungi Admin Asrama.
+        </div>
+
+        <!-- SUB-TAB A: INPUT NILAI MAPEL + EXCEL -->
+        <div id="tabPanelNilai" class="space-y-4">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div class="flex-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Kamar &amp; Mata Pelajaran Tugas Anda</label>
+              <select id="selectAssignment" onchange="renderInputNilaiList()" class="w-full lg:max-w-md px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="downloadExcelTemplate()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs md:text-sm font-semibold px-3.5 py-2 rounded-lg">
+                Download Template (.xlsx)
+              </button>
+              <label class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white text-xs md:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-sm">
+                Upload Excel (.xlsx)
+                <input type="file" id="inpUploadExcel" accept=".xlsx,.xls,.csv" onchange="handleUploadExcel(event)" class="hidden">
+              </label>
+              <button type="button" onclick="saveInputNilai()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs md:text-sm font-semibold px-5 py-2 rounded-lg shadow-sm">
+                Simpan Nilai Mapel Ini
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs px-4 py-2.5 rounded-lg">
+            Isi nilai <b>1–100</b> langsung di layar atau melalui <b>Upload Excel</b>. Predikat &amp; deskripsi otomatis terisi dari Bank Deskripsi dan tetap bisa diedit sebelum menekan tombol Simpan.
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="hidden md:grid md:grid-cols-12 gap-3 bg-slate-100 border-b border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">
+              <div class="col-span-3">Santri</div>
+              <div class="col-span-2 text-center">Nilai (1-100)</div>
+              <div class="col-span-1 text-center">Pred</div>
+              <div class="col-span-6">Deskripsi Singkat (Maks 130 karakter)</div>
+            </div>
+            <div id="inputNilaiContainer" class="divide-y divide-slate-200"></div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB B: WALI ASRAMA (ABSEN, CATATAN, CETAK MASSAL) -->
+        <div id="tabPanelWali" class="hidden space-y-4">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div class="flex-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Kamar Binaan</label>
+              <select id="selectWaliRoom" onchange="renderInputWaliList()" class="w-full sm:max-w-xs px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="bulkPrintRoom()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs md:text-sm font-semibold px-4 py-2 rounded-lg">
+                Cetak Semua Raport Kamar (PDF)
+              </button>
+              <button onclick="saveInputWali()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs md:text-sm font-semibold px-5 py-2 rounded-lg">
+                Simpan Absen &amp; Catatan
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="hidden md:grid md:grid-cols-12 gap-3 bg-slate-100 border-b border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">
+              <div class="col-span-3">Santri</div>
+              <div class="col-span-1 text-center">Sakit</div>
+              <div class="col-span-1 text-center">Izin</div>
+              <div class="col-span-1 text-center">Alpa</div>
+              <div class="col-span-6">Catatan Umum Wali Asrama</div>
+            </div>
+            <div id="inputWaliContainer" class="divide-y divide-slate-200"></div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB C: ADMIN & PROGRES -->
+        <div id="tabPanelAdmin" class="hidden space-y-5">
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 class="font-bold text-slate-800">Pengaturan Raport, Kop Surat &amp; Status Rilis</h3>
+              <button onclick="saveAdminSettings()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2 rounded-lg">
+                Simpan Pengaturan
+              </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Status Rilis ke Wali Santri</label>
+                <select id="admStatusRilis" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                  <option value="Draft">Draft (Tertutup)</option>
+                  <option value="Published">Published (Bisa Dilihat Wali)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Periode Aktif</label>
+                <input type="text" id="admPeriode" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal TTD Raport</label>
+                <input type="text" id="admTanggal" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Kop Baris 1 (Kementerian / Yayasan)</label>
+                <input type="text" id="admYayasan" placeholder="KEMENTERIAN AGAMA REPUBLIK INDONESIA" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Kop Baris 2 (Kantor Kemenag)</label>
+                <input type="text" id="admKantor" placeholder="KANTOR KEMENTERIAN AGAMA KOTA BATAM" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Kop Baris 3 (Nama Madrasah / Asrama)</label>
+                <input type="text" id="admSekolah" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Alamat Kop Surat</label>
+                <input type="text" id="admAlamat" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">URL Logo Kop (Kiri Atas)</label>
+                <input type="text" id="admLogoUrl" placeholder="https://..." class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Kepala Sekolah / Madrasah</label>
+                <input type="text" id="admKepsek" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">NIP/NIY Kepala Sekolah</label>
+                <input type="text" id="admNipKepsek" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Min A</label>
+                  <input type="number" id="admMinA" class="w-full px-2 py-2 border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Min B</label>
+                  <input type="number" id="admMinB" class="w-full px-2 py-2 border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Min C</label>
+                  <input type="number" id="admMinC" class="w-full px-2 py-2 border border-slate-300 rounded-lg">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-bold text-slate-800">Pantauan Progres Pengisian Nilai Guru</h3>
+              <button onclick="loadAdminDashboard()" class="text-xs text-emerald-700 font-semibold hover:underline">Refresh Data</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm border-collapse border border-slate-200">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 text-xs">
+                    <th class="border border-slate-200 px-3 py-2 text-left">Kamar</th>
+                    <th class="border border-slate-200 px-3 py-2 text-left">Mata Pelajaran</th>
+                    <th class="border border-slate-200 px-3 py-2 text-left">Guru Pengampu</th>
+                    <th class="border border-slate-200 px-3 py-2 text-center">Status Terisi</th>
+                  </tr>
+                </thead>
+                <tbody id="adminProgressTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== AREA KHUSUS CETAK A4 PDF ==================== -->
+  <div id="printArea"></div>
+
+  <script>
+    // TEMPEL URL WEB APP APPS SCRIPT ANDA DI SINI:
+    const API_URL = "https://script.google.com/macros/s/AKfycbwzx-d5sbz7LBBQ8pP2-FKcfuDQ0CC5GahQGemCCmVsec0geiOmvunZn_S-c_iCNmkNUw/exec";
+
+    let STATE = {
+      roleMode: null,
+      pengaturan: {},
+      raportWali: null,
+      user: null,
+      subjects: [],
+      bankDeskripsi: [],
+      assignments: [],
+      waliRooms: [],
+      santri: [],
+      raportRows: []
+    };
+
+    // -------------------- UTILITAS API & UI --------------------
+    async function callApi(action, payload = {}) {
+      if (API_URL.includes("PASTE_URL")) {
+        alert("Harap isi API_URL pada kode index.html dengan URL Web App Apps Script Anda terlebih dahulu.");
+        throw new Error("API_URL belum diisi");
+      }
+      setLoading(true);
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, payload })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Terjadi kesalahan');
+        return data;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function setLoading(show, text = 'Memproses data...') {
+      document.getElementById('loadingText').textContent = text;
+      document.getElementById('loadingOverlay').classList.toggle('hidden', !show);
+    }
+
+    function badgeColor(pred) {
+      if (pred === 'A') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      if (pred === 'B') return 'bg-blue-100 text-blue-800 border-blue-300';
+      if (pred === 'C') return 'bg-amber-100 text-amber-800 border-amber-300';
+      if (pred === 'D') return 'bg-rose-100 text-rose-800 border-rose-300';
+      return 'bg-slate-100 text-slate-600 border-slate-200';
+    }
+
+    function calcPredLocal(val) {
+      if (val === '' || val === null || isNaN(Number(val))) return '';
+      const n = Number(val);
+      const minA = Number(STATE.pengaturan.min_a || 90);
+      const minB = Number(STATE.pengaturan.min_b || 80);
+      const minC = Number(STATE.pengaturan.min_c || 70);
+      if (n >= minA) return 'A';
+      if (n >= minB) return 'B';
+      if (n >= minC) return 'C';
+      return 'D';
+    }
+
+    function getBankDesc(kodeMapel, pred) {
+      const found = STATE.bankDeskripsi.find(b => b.kode_mapel === kodeMapel && b.predikat === pred);
+      return found ? found.deskripsi : '';
+    }
+
+    // -------------------- LOGIN & NAVIGASI --------------------
+    function switchLoginTab(tab) {
+      const isWali = tab === 'wali';
+      document.getElementById('formLoginWali').classList.toggle('hidden', !isWali);
+      document.getElementById('formLoginGuru').classList.toggle('hidden', isWali);
+      document.getElementById('tabLoginWali').className = isWali
+        ? 'flex-1 py-3 bg-emerald-50 text-emerald-800 border-b-2 border-emerald-700'
+        : 'flex-1 py-3 text-slate-500 hover:bg-slate-50';
+      document.getElementById('tabLoginGuru').className = !isWali
+        ? 'flex-1 py-3 bg-slate-100 text-slate-800 border-b-2 border-slate-700'
+        : 'flex-1 py-3 text-slate-500 hover:bg-slate-50';
+    }
+
+    function logout() {
+      STATE = { roleMode: null, pengaturan: {}, raportWali: null, user: null, subjects: [], bankDeskripsi: [], assignments: [], waliRooms: [], santri: [], raportRows: [] };
+      document.getElementById('printArea').innerHTML = '';
+      document.getElementById('viewLogin').classList.remove('hidden');
+      document.getElementById('viewWaliRaport').classList.add('hidden');
+      document.getElementById('viewPengurus').classList.add('hidden');
+      document.getElementById('btnLogout').classList.add('hidden');
+      document.getElementById('navSubtitle').textContent = 'Portal Akademik & Pembinaan Santri';
+    }
+
+    async function submitLoginWali(e) {
+      e.preventDefault();
+      try {
+        const nis = document.getElementById('waliNis').value.trim();
+        const pin = document.getElementById('waliPin').value.trim();
+        const res = await callApi('loginWali', { nis, pin });
+        STATE.roleMode = 'wali';
+        STATE.pengaturan = res.pengaturan;
+        STATE.raportWali = res.raport;
+        renderWaliRaportView();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function submitLoginGuru(e) {
+      e.preventDefault();
+      try {
+        const username = document.getElementById('guruUser').value.trim();
+        const password = document.getElementById('guruPass').value.trim();
+        const res = await callApi('loginGuru', { username, password });
+        STATE.roleMode = 'pengurus';
+        STATE.user = res.user;
+        STATE.pengaturan = res.pengaturan;
+        STATE.subjects = res.subjects;
+        STATE.bankDeskripsi = res.bankDeskripsi;
+        STATE.assignments = res.assignments;
+        STATE.waliRooms = res.waliRooms;
+        STATE.santri = res.santri;
+        STATE.raportRows = res.raportRows;
+        initPengurusView();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // -------------------- TAMPILAN WALI SANTRI --------------------
+    function renderWaliRaportView() {
+      const r = STATE.raportWali;
+      document.getElementById('viewLogin').classList.add('hidden');
+      document.getElementById('viewWaliRaport').classList.remove('hidden');
+      document.getElementById('btnLogout').classList.remove('hidden');
+      document.getElementById('navSubtitle').textContent = 'Raport Santri • ' + r.periode;
+
+      document.getElementById('waliPeriodeBadge').textContent = 'Periode ' + r.periode;
+      document.getElementById('waliNamaSantri').textContent = r.santri.nama;
+      document.getElementById('waliMetaSantri').textContent = `NIS: ${r.santri.nis} • ${r.santri.kamar} (${r.santri.tingkat}) • Wali Asrama: ${r.santri.nama_wali_asrama}`;
+
+      const btnWa = document.getElementById('btnWaWaliAsrama');
+      if (r.santri.wa_wali_asrama) {
+        const msg = encodeURIComponent(`Assalamu'alaikum ${r.santri.nama_wali_asrama}, saya wali dari ananda ${r.santri.nama} (${r.santri.kamar}) ingin berkonsultasi mengenai raport periode ${r.periode}.`);
+        btnWa.href = `https://wa.me/${r.santri.wa_wali_asrama}?text=${msg}`;
+        btnWa.classList.remove('hidden');
+      } else {
+        btnWa.classList.add('hidden');
+      }
+
+      // 1. Tabel Desktop
+      let tbodyHtml = '';
+      let lastGroup = '';
+      let no = 1;
+      r.mapel.forEach(m => {
+        if (m.group !== lastGroup) {
+          lastGroup = m.group;
+          tbodyHtml += `<tr class="bg-slate-50 font-bold text-slate-700"><td colspan="6" class="border border-slate-300 px-3 py-1.5 text-xs uppercase tracking-wide">${m.group}</td></tr>`;
+        }
+        tbodyHtml += `
+          <tr class="hover:bg-slate-50/70">
+            <td class="border border-slate-300 px-3 py-2 text-center">${no++}</td>
+            <td class="border border-slate-300 px-3 py-2 font-medium text-slate-800">${m.name}</td>
+            <td class="border border-slate-300 px-3 py-2 text-slate-600 text-xs">${m.guru}</td>
+            <td class="border border-slate-300 px-3 py-2 text-center font-bold">${m.nilai || '-'}</td>
+            <td class="border border-slate-300 px-3 py-2 text-center">
+              <span class="inline-block px-2 py-0.5 rounded text-xs font-bold border ${badgeColor(m.predikat)}">${m.predikat || '-'}</span>
+            </td>
+            <td class="border border-slate-300 px-3 py-2 text-slate-700 text-xs leading-relaxed">${m.deskripsi || '-'}</td>
+          </tr>`;
+      });
+      document.getElementById('waliDesktopTbody').innerHTML = tbodyHtml;
+
+      document.getElementById('waliDesktopAbsen').innerHTML = `
+        <tr><td class="border border-slate-300 px-3 py-1.5">Sakit</td><td class="border border-slate-300 px-3 py-1.5 text-center font-bold w-20">${r.absensi.sakit} hari</td></tr>
+        <tr><td class="border border-slate-300 px-3 py-1.5">Izin</td><td class="border border-slate-300 px-3 py-1.5 text-center font-bold">${r.absensi.izin} hari</td></tr>
+        <tr><td class="border border-slate-300 px-3 py-1.5">Tanpa Keterangan</td><td class="border border-slate-300 px-3 py-1.5 text-center font-bold">${r.absensi.tanpa_ket} hari</td></tr>
+      `;
+      document.getElementById('waliDesktopCatatan').textContent = r.catatan_wali || 'Tidak ada catatan tambahan.';
+
+      // 2. Kartu HP (Mobile)
+      let mobHtml = '';
+      lastGroup = '';
+      r.mapel.forEach(m => {
+        if (m.group !== lastGroup) {
+          lastGroup = m.group;
+          mobHtml += `<h3 class="text-xs font-bold uppercase tracking-wider text-emerald-800 pt-2 px-1">${m.group}</h3>`;
+        }
+        mobHtml += `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="font-bold text-slate-800 text-sm">${m.name}</h4>
+                <p class="text-xs text-slate-500">Pengampu: ${m.guru}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-sm font-extrabold text-slate-800">${m.nilai || '-'}</span>
+                <span class="px-2 py-0.5 rounded text-xs font-bold border ${badgeColor(m.predikat)}">${m.predikat || '-'}</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed pt-1 border-t border-slate-100">${m.deskripsi || '-'}</p>
+          </div>`;
+      });
+
+      mobHtml += `
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-800 pt-2 px-1">D. Ketidakhadiran</h3>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-white rounded-xl border border-slate-200 p-3 text-center shadow-sm">
+            <div class="text-lg font-extrabold text-slate-800">${r.absensi.sakit}</div>
+            <div class="text-[11px] text-slate-500 font-medium">Sakit</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 text-center shadow-sm">
+            <div class="text-lg font-extrabold text-slate-800">${r.absensi.izin}</div>
+            <div class="text-[11px] text-slate-500 font-medium">Izin</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 text-center shadow-sm">
+            <div class="text-lg font-extrabold text-rose-600">${r.absensi.tanpa_ket}</div>
+            <div class="text-[11px] text-slate-500 font-medium">Tanpa Ket.</div>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <h4 class="text-xs font-bold uppercase text-slate-700 mb-1">Catatan Wali Asrama</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">${r.catatan_wali || 'Tidak ada catatan tambahan.'}</p>
+        </div>`;
+
+      document.getElementById('waliMobileCards').innerHTML = mobHtml;
+    }
+
+    // -------------------- TAMPILAN PENGURUS / GURU --------------------
+    function initPengurusView() {
+      document.getElementById('viewLogin').classList.add('hidden');
+      document.getElementById('viewPengurus').classList.remove('hidden');
+      document.getElementById('btnLogout').classList.remove('hidden');
+      document.getElementById('navSubtitle').textContent = `${STATE.user.nama_guru} (${STATE.user.role})`;
+
+      const hasAssignments = STATE.assignments.length > 0;
+      const isWali = STATE.waliRooms.length > 0;
+      const isAdmin = STATE.user.role === 'ADMIN';
+
+      document.getElementById('menuBtnNilai').classList.toggle('hidden', !hasAssignments);
+      document.getElementById('menuBtnWali').classList.toggle('hidden', !isWali);
+      document.getElementById('menuBtnAdmin').classList.toggle('hidden', !isAdmin);
+
+      document.getElementById('selectAssignment').innerHTML = STATE.assignments.map((a, idx) =>
+        `<option value="${idx}">${a.kamar} — ${a.nama_mapel}</option>`
+      ).join('');
+
+      document.getElementById('selectWaliRoom').innerHTML = STATE.waliRooms.map(k =>
+        `<option value="${k}">${k}</option>`
+      ).join('');
+
+      const noRole = !hasAssignments && !isWali && !isAdmin;
+      document.getElementById('noRoleNotice').classList.toggle('hidden', !noRole);
+
+      if (hasAssignments) {
+        switchPengurusTab('nilai');
+        renderInputNilaiList();
+      } else if (isWali) {
+        switchPengurusTab('wali');
+        renderInputWaliList();
+      } else if (isAdmin) {
+        switchPengurusTab('admin');
+      } else {
+        ['tabPanelNilai', 'tabPanelWali', 'tabPanelAdmin'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      }
+    }
+
+    function switchPengurusTab(tab) {
+      ['nilai', 'wali', 'admin'].forEach(t => {
+        document.getElementById('tabPanel' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('menuBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = btn.classList.contains('hidden') ? 'hidden' : (
+          t === tab
+            ? 'px-4 py-2 rounded-lg text-xs md:text-sm font-semibold bg-emerald-700 text-white'
+            : 'px-4 py-2 rounded-lg text-xs md:text-sm font-semibold text-slate-600 hover:bg-slate-100'
+        );
+      });
+      if (tab === 'wali') renderInputWaliList();
+      if (tab === 'admin') loadAdminDashboard();
+    }
+
+    // --- INPUT NILAI MAPEL ---
+    function renderInputNilaiList() {
+      const idx = document.getElementById('selectAssignment').value;
+      const assign = STATE.assignments[idx];
+      const container = document.getElementById('inputNilaiContainer');
+      if (!assign) {
+        container.innerHTML = '<p class="p-4 text-sm text-slate-500">Tidak ada penugasan.</p>';
+        return;
+      }
+
+      const students = STATE.santri.filter(s => s.kamar === assign.kamar);
+      let html = '';
+      students.forEach(st => {
+        const r = STATE.raportRows.find(x => x.nis === st.nis) || {};
+        const nilai = r[assign.kode_mapel + '_nilai'] || '';
+        const pred = r[assign.kode_mapel + '_pred'] || '';
+        const desk = r[assign.kode_mapel + '_desk'] || '';
+
+        html += `
+          <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center input-nilai-row" data-nis="${st.nis}">
+            <div class="md:col-span-3">
+              <div class="font-bold text-sm text-slate-800">${st.nama}</div>
+              <div class="text-xs text-slate-500">NIS: ${st.nis} • ${st.tingkat}</div>
+            </div>
+            <div class="flex items-center gap-3 md:contents">
+              <div class="flex-1 md:col-span-2">
+                <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Nilai (1-100)</label>
+                <input type="number" min="1" max="100" value="${nilai}"
+                  oninput="onNilaiChange(this, '${assign.kode_mapel}')"
+                  class="inp-nilai w-full px-3 py-1.5 border border-slate-300 rounded-lg text-sm md:text-center font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
+                  placeholder="0-100">
+              </div>
+              <div class="w-16 md:col-span-1 text-center">
+                <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Pred</label>
+                <span class="lbl-pred inline-block px-2.5 py-1 rounded text-xs font-bold border ${badgeColor(pred)}">${pred || '-'}</span>
+              </div>
+            </div>
+            <div class="md:col-span-6">
+              <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Deskripsi Singkat</label>
+              <input type="text" maxlength="130" value="${desk.replace(/"/g, '&quot;')}"
+                data-auto-filled="${desk === '' ? '1' : '0'}"
+                oninput="this.dataset.autoFilled='0'"
+                class="inp-desk w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
+                placeholder="Otomatis terisi dari Bank Deskripsi atau ketik manual...">
+            </div>
+          </div>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function onNilaiChange(inputEl, kodeMapel) {
+      const row = inputEl.closest('.input-nilai-row');
+      const predEl = row.querySelector('.lbl-pred');
+      const deskEl = row.querySelector('.inp-desk');
+
+      const pred = calcPredLocal(inputEl.value);
+      predEl.textContent = pred || '-';
+      predEl.className = 'lbl-pred inline-block px-2.5 py-1 rounded text-xs font-bold border ' + badgeColor(pred);
+
+      if (pred && (deskEl.value.trim() === '' || deskEl.dataset.autoFilled === '1')) {
+        deskEl.value = getBankDesc(kodeMapel, pred);
+        deskEl.dataset.autoFilled = '1';
+      } else if (!pred && deskEl.dataset.autoFilled === '1') {
+        deskEl.value = '';
+      }
+    }
+
+    async function saveInputNilai() {
+      const idx = document.getElementById('selectAssignment').value;
+      const assign = STATE.assignments[idx];
+      if (!assign) return;
+
+      const items = [];
+      document.querySelectorAll('#inputNilaiContainer .input-nilai-row').forEach(row => {
+        items.push({
+          nis: row.dataset.nis,
+          nilai: row.querySelector('.inp-nilai').value.trim(),
+          deskripsi: row.querySelector('.inp-desk').value.trim()
+        });
+      });
+
+      try {
+        const res = await callApi('saveNilaiMapel', {
+          id_guru: STATE.user.id_guru,
+          kamar: assign.kamar,
+          kode_mapel: assign.kode_mapel,
+          items: items
+        });
+        alert(res.message);
+        const ws = await callApi('getGuruWorkspace', { id_guru: STATE.user.id_guru });
+        STATE.raportRows = ws.raportRows;
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // --- DOWNLOAD TEMPLATE & UPLOAD EXCEL ---
+    function downloadExcelTemplate() {
+      const idx = document.getElementById('selectAssignment').value;
+      const assign = STATE.assignments[idx];
+      if (!assign) return alert('Pilih kamar dan mata pelajaran terlebih dahulu.');
+
+      const rows = [];
+      document.querySelectorAll('#inputNilaiContainer .input-nilai-row').forEach(rowEl => {
+        const nis = rowEl.dataset.nis;
+        const st = STATE.santri.find(s => s.nis === nis) || {};
+        const nilaiVal = rowEl.querySelector('.inp-nilai').value.trim();
+        const deskVal = rowEl.querySelector('.inp-desk').value.trim();
+
+        rows.push({
+          NIS: String(nis),
+          Nama_Santri: st.nama || '',
+          Tingkat: st.tingkat || '',
+          Nilai: nilaiVal !== '' ? Number(nilaiVal) : '',
+          Deskripsi_Opsional: deskVal
+        });
+      });
+
+      if (rows.length === 0) return alert('Tidak ada data santri di kamar ini.');
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 10 }, { wch: 55 }];
+
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      for (let R = 1; R <= range.e.r; ++R) {
+        const cellRef = XLSX.utils.encode_cell({ r: R, c: 0 });
+        if (ws[cellRef]) ws[cellRef].t = 's';
+      }
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Nilai_' + assign.kode_mapel);
+
+      const safeKamar = assign.kamar.replace(/[^a-zA-Z0-9]/g, '_');
+      XLSX.writeFile(wb, `Template_${assign.kode_mapel}_${safeKamar}.xlsx`);
+    }
+
+    function handleUploadExcel(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const idx = document.getElementById('selectAssignment').value;
+      const assign = STATE.assignments[idx];
+      if (!assign) {
+        event.target.value = '';
+        return alert('Pilih kamar dan mata pelajaran terlebih dahulu.');
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const firstSheet = wb.Sheets[wb.SheetNames[0]];
+          const jsonRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
+
+          if (jsonRows.length === 0) return alert('File Excel kosong.');
+
+          const domRows = Array.from(document.querySelectorAll('#inputNilaiContainer .input-nilai-row'));
+          let matched = 0;
+          let unmatched = [];
+          let invalidScores = [];
+
+          jsonRows.forEach(item => {
+            const keys = Object.keys(item);
+            const kNis = keys.find(k => k.toLowerCase().trim() === 'nis');
+            const kNilai = keys.find(k => k.toLowerCase().includes('nilai'));
+            const kDesk = keys.find(k => k.toLowerCase().includes('deskripsi'));
+
+            if (!kNis || !kNilai) return;
+            const nisExcel = String(item[kNis]).trim();
+            if (!nisExcel) return;
+
+            const targetRow = domRows.find(r => r.dataset.nis === nisExcel);
+            if (!targetRow) {
+              unmatched.push(nisExcel);
+              return;
+            }
+
+            const rawNilai = String(item[kNilai]).trim();
+            const inpNilai = targetRow.querySelector('.inp-nilai');
+            const inpDesk = targetRow.querySelector('.inp-desk');
+
+            if (rawNilai === '') {
+              inpNilai.value = '';
+              inpDesk.value = '';
+              inpDesk.dataset.autoFilled = '1';
+              onNilaiChange(inpNilai, assign.kode_mapel);
+              matched++;
+              return;
+            }
+
+            const numNilai = Number(rawNilai);
+            if (isNaN(numNilai) || numNilai < 1 || numNilai > 100) {
+              invalidScores.push(`${nisExcel} (${rawNilai})`);
+              return;
+            }
+
+            inpNilai.value = Math.round(numNilai);
+
+            const excelDesk = kDesk ? String(item[kDesk]).trim().slice(0, 130) : '';
+            if (excelDesk !== '') {
+              inpDesk.value = excelDesk;
+              inpDesk.dataset.autoFilled = '0';
+            } else {
+              inpDesk.value = '';
+              inpDesk.dataset.autoFilled = '1';
+            }
+
+            onNilaiChange(inpNilai, assign.kode_mapel);
+            matched++;
+          });
+
+          let msg = `Berhasil memuat ${matched} data nilai dari Excel ke layar.`;
+          if (unmatched.length > 0) msg += `\n\nNIS tidak cocok di kamar ini (${unmatched.length}): ${unmatched.slice(0, 5).join(', ')}`;
+          if (invalidScores.length > 0) msg += `\n\nNilai di luar 1-100 (${invalidScores.length}): ${invalidScores.slice(0, 5).join(', ')}`;
+          msg += `\n\nSilakan periksa kembali tampilan di layar, lalu klik "Simpan Nilai Mapel Ini".`;
+          alert(msg);
+        } catch (err) {
+          alert('Gagal membaca file Excel: ' + err.message);
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // --- INPUT WALI ASRAMA ---
+    function renderInputWaliList() {
+      const kamar = document.getElementById('selectWaliRoom').value;
+      const container = document.getElementById('inputWaliContainer');
+      if (!kamar) return;
+
+      const students = STATE.santri.filter(s => s.kamar === kamar);
+      let html = '';
+      students.forEach(st => {
+        const r = STATE.raportRows.find(x => x.nis === st.nis) || {};
+        const s = r.sakit !== undefined && r.sakit !== '' ? r.sakit : '0';
+        const i = r.izin !== undefined && r.izin !== '' ? r.izin : '0';
+        const a = r.tanpa_ket !== undefined && r.tanpa_ket !== '' ? r.tanpa_ket : '0';
+        const cat = r.catatan_wali || '';
+
+        html += `
+          <div class="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center input-wali-row" data-nis="${st.nis}">
+            <div class="md:col-span-3">
+              <div class="font-bold text-sm text-slate-800">${st.nama}</div>
+              <div class="text-xs text-slate-500">NIS: ${st.nis}</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 md:contents">
+              <div class="md:col-span-1">
+                <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Sakit</label>
+                <input type="number" min="0" value="${s}" class="inp-sakit w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm text-center">
+              </div>
+              <div class="md:col-span-1">
+                <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Izin</label>
+                <input type="number" min="0" value="${i}" class="inp-izin w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm text-center">
+              </div>
+              <div class="md:col-span-1">
+                <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Alpa</label>
+                <input type="number" min="0" value="${a}" class="inp-alpa w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm text-center">
+              </div>
+            </div>
+            <div class="md:col-span-6">
+              <label class="block md:hidden text-[11px] font-semibold text-slate-500 mb-1">Catatan Wali Asrama</label>
+              <input type="text" maxlength="200" value="${cat.replace(/"/g, '&quot;')}"
+                class="inp-catatan w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                placeholder="Catatan perkembangan &amp; motivasi santri...">
+            </div>
+          </div>`;
+      });
+      container.innerHTML = html;
+    }
+
+    async function saveInputWali() {
+      const kamar = document.getElementById('selectWaliRoom').value;
+      const items = [];
+      document.querySelectorAll('#inputWaliContainer .input-wali-row').forEach(row => {
+        items.push({
+          nis: row.dataset.nis,
+          sakit: row.querySelector('.inp-sakit').value,
+          izin: row.querySelector('.inp-izin').value,
+          tanpa_ket: row.querySelector('.inp-alpa').value,
+          catatan_wali: row.querySelector('.inp-catatan').value.trim()
+        });
+      });
+
+      try {
+        const res = await callApi('saveWaliData', { id_guru: STATE.user.id_guru, kamar, items });
+        alert(res.message);
+        const ws = await callApi('getGuruWorkspace', { id_guru: STATE.user.id_guru });
+        STATE.raportRows = ws.raportRows;
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // --- ADMIN DASHBOARD ---
+    async function loadAdminDashboard() {
+      try {
+        const res = await callApi('getAdminDashboard', { id_guru: STATE.user.id_guru });
+        const s = res.pengaturan;
+        STATE.pengaturan = s;
+        document.getElementById('admStatusRilis').value = s.status_rilis || 'Draft';
+        document.getElementById('admPeriode').value = s.periode_aktif || '';
+        document.getElementById('admTanggal').value = s.tanggal_raport || '';
+        document.getElementById('admYayasan').value = s.nama_yayasan || '';
+        document.getElementById('admKantor').value = s.nama_kantor || '';
+        document.getElementById('admSekolah').value = s.nama_sekolah || '';
+        document.getElementById('admAlamat').value = s.alamat_sekolah || '';
+        document.getElementById('admLogoUrl').value = s.logo_url || '';
+        document.getElementById('admKepsek').value = s.nama_kepsek || '';
+        document.getElementById('admNipKepsek').value = s.nip_kepsek || '';
+        document.getElementById('admMinA').value = s.min_a || 90;
+        document.getElementById('admMinB').value = s.min_b || 80;
+        document.getElementById('admMinC').value = s.min_c || 70;
+
+        document.getElementById('adminProgressTbody').innerHTML = res.progress.map(p => {
+          const done = p.filled === p.total && p.total > 0;
+          return `
+            <tr>
+              <td class="border border-slate-200 px-3 py-2 font-medium">${p.kamar}</td>
+              <td class="border border-slate-200 px-3 py-2">${p.nama_mapel}</td>
+              <td class="border border-slate-200 px-3 py-2 text-slate-600 text-xs">${p.nama_guru}</td>
+              <td class="border border-slate-200 px-3 py-2 text-center">
+                <span class="px-2 py-0.5 rounded text-xs font-bold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                  ${p.filled} / ${p.total}
+                </span>
+              </td>
+            </tr>`;
+        }).join('');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function saveAdminSettings() {
+      try {
+        const settings = {
+          status_rilis: document.getElementById('admStatusRilis').value,
+          periode_aktif: document.getElementById('admPeriode').value.trim(),
+          tanggal_raport: document.getElementById('admTanggal').value.trim(),
+          nama_yayasan: document.getElementById('admYayasan').value.trim(),
+          nama_kantor: document.getElementById('admKantor').value.trim(),
+          nama_sekolah: document.getElementById('admSekolah').value.trim(),
+          alamat_sekolah: document.getElementById('admAlamat').value.trim(),
+          logo_url: document.getElementById('admLogoUrl').value.trim(),
+          nama_kepsek: document.getElementById('admKepsek').value.trim(),
+          nip_kepsek: document.getElementById('admNipKepsek').value.trim(),
+          min_a: document.getElementById('admMinA').value,
+          min_b: document.getElementById('admMinB').value,
+          min_c: document.getElementById('admMinC').value
+        };
+        const res = await callApi('savePengaturan', { id_guru: STATE.user.id_guru, settings });
+        alert(res.message);
+        loadAdminDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // -------------------- CETAK PDF A4 RESMI (3 TTD BASAH) --------------------
+    function buildPrintPageHtml(r, set) {
+      let rowsHtml = '';
+      let lastGroup = '';
+      let no = 1;
+      r.mapel.forEach(m => {
+        if (m.group !== lastGroup) {
+          lastGroup = m.group;
+          rowsHtml += `<tr class="print-group-row"><td colspan="6">${m.group}</td></tr>`;
+        }
+        rowsHtml += `
+          <tr>
+            <td style="text-align:center;">${no++}</td>
+            <td style="font-weight:bold;">${m.name}</td>
+            <td>${m.guru}</td>
+            <td style="text-align:center; font-weight:bold;">${m.nilai || '-'}</td>
+            <td style="text-align:center; font-weight:bold;">${m.predikat || '-'}</td>
+            <td>${m.deskripsi || '-'}</td>
+          </tr>`;
+      });
+
+      const ortuLabel = r.santri.nama_orang_tua
+        ? `<strong><u>${r.santri.nama_orang_tua}</u></strong>`
+        : '( ........................................ )';
+
+      const logoUrl = (set.logo_url || '').trim().replace(/"/g, '&quot;');
+      const logoLeftHtml = logoUrl
+        ? `<img src="${logoUrl}" onerror="this.style.display='none'" style="width:64px;height:64px;object-fit:contain;" alt="Logo">`
+        : `<div style="width:64px;"></div>`;
+      const kantorHtml = set.nama_kantor
+        ? `<div style="font-size:10pt; font-weight:bold; letter-spacing:0.3px;">${set.nama_kantor}</div>`
+        : '';
+
+      return `
+        <div class="print-page">
+          <div style="display:flex; align-items:center; gap:10px; border-bottom:3px double #0f172a; padding-bottom:6px; margin-bottom:8px;">
+            ${logoLeftHtml}
+
+            <div style="flex:1; text-align:center;">
+              <div style="font-size:10pt; font-weight:bold; letter-spacing:0.4px;">
+                ${set.nama_yayasan || ''}
+              </div>
+              ${kantorHtml}
+              <div style="font-size:12.5pt; font-weight:bold; margin:2px 0;">
+                ${set.nama_sekolah || ''}
+              </div>
+              <div style="font-size:8.5pt; color:#334155;">
+                ${set.alamat_sekolah || ''}
+              </div>
+            </div>
+
+            <div style="width:64px;"></div>
+          </div>
+
+          <div style="text-align:center; font-weight:bold; font-size:10.5pt; margin-bottom:6px; margin-top:40px; text-decoration:underline;">
+            LAPORAN HASIL BELAJAR &amp; PEMBINAAN ASRAMA
+          </div>
+
+          <table style="width:100%; font-size:9pt; margin-bottom:4px; border:none;">
+            <tr>
+              <td style="width:18%;">Nama Santri</td>
+              <td style="width:36%;">: <strong>${r.santri.nama}</strong></td>
+              <td style="width:18%;">Semester / TP</td>
+              <td style="width:28%;">: ${r.periode}</td>
+            </tr>
+            <tr>
+              <td>NIS</td>
+              <td>: ${r.santri.nis}</td>
+              <td>Kelas / Tingkat</td>
+              <td>: ${r.santri.kamar} (${r.santri.tingkat})</td>
+            </tr>
+          </table>
+
+          <table class="print-table">
+            <thead>
+              <tr>
+                <th style="width:5%;">No</th>
+                <th style="width:20%;">Mata Pelajaran</th>
+                <th style="width:19%;">Guru Pengampu</th>
+                <th style="width:7%;">Nilai</th>
+                <th style="width:8%;">Pred</th>
+                <th style="width:41%;">Deskripsi Singkat</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+
+          <table style="width:100%; margin-top:7px; border-collapse:collapse;">
+            <tr>
+              <td style="width:36%; vertical-align:top; padding-right:10px;">
+                <table class="print-table" style="margin-top:0;">
+                  <thead><tr><th colspan="2">Ketidakhadiran</th></tr></thead>
+                  <tbody>
+                    <tr><td>Sakit</td><td style="text-align:center; width:35%;">${r.absensi.sakit} hari</td></tr>
+                    <tr><td>Izin</td><td style="text-align:center;">${r.absensi.izin} hari</td></tr>
+                    <tr><td>Tanpa Keterangan</td><td style="text-align:center;">${r.absensi.tanpa_ket} hari</td></tr>
+                  </tbody>
+                </table>
+              </td>
+              <td style="width:64%; vertical-align:top;">
+                <table class="print-table" style="margin-top:0;">
+                  <thead><tr><th style="text-align:left;">Catatan Wali Asrama</th></tr></thead>
+                  <tbody>
+                    <tr><td style="height:42px;">${r.catatan_wali || '-'}</td></tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </table>
+
+          <div class="signature-block">
+            <table style="width:100%; font-size:9.5pt; text-align:center; border:none;">
+              <tr>
+                <td style="width:45%; vertical-align:top; padding-top:40px;">
+                  Mengetahui,<br>Orang Tua / Wali Santri
+                  <div class="ttd-space"></div>
+                  ${ortuLabel}
+                </td>
+                <td style="width:10%;"></td>
+                <td style="width:45%; vertical-align:top; padding-top:40px;">
+                  ${set.kota_raport || ''}, ${set.tanggal_raport || ''}<br>Wali Asrama
+                  <div class="ttd-space"></div>
+                  <strong><u>${r.santri.nama_wali_asrama}</u></strong>
+                </td>
+              </tr>
+              <tr>
+                <td colspan="3" style="padding-top:8px; vertical-align:top;">
+                  Mengetahui,<br>Kepala Nadrasah
+                  <div class="ttd-space"></div>
+                  <strong><u>${set.nama_kepsek || ''}</u></strong><br>
+                  <span style="font-size:8.5pt;">${set.nip_kepsek || ''}</span>
+                </td>
+              </tr>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    async function printAfterImagesLoaded() {
+      const imgs = Array.from(document.querySelectorAll('#printArea img'));
+      if (imgs.length > 0) {
+        setLoading(true, 'Menyiapkan logo & halaman cetak...');
+        try {
+          await Promise.all(imgs.map(img => {
+            if (img.complete) return Promise.resolve();
+            return new Promise(resolve => {
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              setTimeout(done, 4000);
+            });
+          }));
+        } finally {
+          setLoading(false);
+        }
+      }
+      setTimeout(() => window.print(), 100);
+    }
+
+    async function printSingleRaport() {
+      if (!STATE.raportWali) return;
+      document.getElementById('printArea').innerHTML = buildPrintPageHtml(STATE.raportWali, STATE.pengaturan);
+      await printAfterImagesLoaded();
+    }
+
+    async function bulkPrintRoom() {
+      const kamar = document.getElementById('selectWaliRoom').value;
+      if (!kamar) return;
+      try {
+        const res = await callApi('getBulkPrintRoom', { id_guru: STATE.user.id_guru, kamar });
+        const html = res.raports.map(r => buildPrintPageHtml(r, res.pengaturan)).join('');
+        document.getElementById('printArea').innerHTML = html;
+        await printAfterImagesLoaded();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  </script>
+</body>
+</html>
